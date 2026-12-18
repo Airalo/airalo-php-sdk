@@ -15,8 +15,11 @@ class AiraloMock
 
     private $esimVouchers;
 
+    private $catalogOverrides;
+
     public function __construct()
     {
+        $this->catalogOverrides = [];
         $this->packages = [];
         $this->orders = [];
         $this->topups = [];
@@ -79,6 +82,26 @@ class AiraloMock
         $this->instructions = $instructions;
 
         return $this;
+    }
+
+    /**
+     * @param array $catalogOverrides
+     * @return AiraloMock
+     */
+    public function setCatalogOverrides(array $catalogOverrides): AiraloMock
+    {
+        $this->catalogOverrides = $catalogOverrides;
+
+        return $this;
+    }
+
+    /**
+     * @param int $page
+     * @return EasyAccess|null
+     */
+    public function getCatalogOverrides(int $page = 1): ?EasyAccess
+    {
+        return !empty($this->catalogOverrides) ? new EasyAccess($this->catalogOverrides) : null;
     }
 
     /**

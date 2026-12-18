@@ -1595,6 +1595,58 @@ Example response for the call:<br>
 }
 ```
 <br><br>
+<h2> Get Catalog Overrides </h2>
+
+`public function getCatalogOverrides(int $page = 1): ?EasyAccess`<br>
+
+Calls the package overrides endpoint of the REST API and follows pagination until every page is collected, starting from `$page`. Results are cached for 1 hour.<br>
+Returns `null` when there are no overrides.<br>
+Throws an `AiraloException` if any page responds with a non-2xx status (for example a `429` rate limit), an empty body or invalid JSON. A failed or partial result is never returned or cached, so callers cannot mistake an incomplete list for a complete one.<br>
+The response carries `meta.total` (the total the API reports) and `meta.received` (the number of records actually collected).
+```php
+<?php
+
+require __DIR__ . '/vendor/autoload.php';
+
+use Airalo\Airalo;
+use Airalo\AiraloStatic;
+use Airalo\Exceptions\AiraloException;
+
+$alo = new Airalo([
+    'client_id' => '<YOUR_API_CLIENT_ID>',
+    'client_secret' => '<YOUR_API_CLIENT_SECRET>',
+]);
+
+try {
+    $overrides = $alo->getCatalogOverrides();
+} catch (AiraloException $e) {
+    // The fetch failed or was incomplete, do not act on a partial list.
+}
+
+//
+// Static usage
+//
+AiraloStatic::init([
+    'client_id' => '<YOUR_API_CLIENT_ID>',
+    'client_secret' => '<YOUR_API_CLIENT_SECRET>',
+]);
+
+$overrides = AiraloStatic::getCatalogOverrides();
+```
+<br><br>
+Example response for the call:<br>
+```json
+{
+    "data": [
+        ...
+    ],
+    "meta": {
+        "total": 250,
+        "received": 250
+    }
+}
+```
+<br><br>
 
 # Technical notes
 - Encrypted auth tokens are automatically cached in filesystem for 24h.

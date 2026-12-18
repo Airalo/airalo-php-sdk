@@ -42,29 +42,54 @@ class CatalogService
         $this->cache = $cache ?? new \Airalo\Helpers\FilesystemCache();
     }
 
-    public function catalogsBulk($params)
+    /**
+     * Fetch the package overrides, paginating through every page.
+     *
+     * The result carries `meta.total` (expected total reported by the API) and
+     * `meta.received` (number of records actually collected).
+     *
+     * @param array{page?: int, limit?: int} $params
+     * @return EasyAccess|null
+     * @throws AiraloException if any page responds with a non-2xx status or an unreadable body.
+     *                         Failed or partial results are never cached.
+     */
+    public function catalogsBulk(array $params): ?EasyAccess
     {
         $url = $this->buildUrl();
 
-       $result = $this->cacheRemember(function () use ($url, $params) {
-            $currentPage = $params['page'] ?? 1;
-            $result = ['data' => []];
+        $result = $this->cacheRemember(function () use ($url, $params) {
+            $currentPage = (int) ($params['page'] ?? 1);
+            $result = ['data' => [], 'meta' => ['total' => null, 'received' => 0]];
 
             while (true) {
-                if ($currentPage) {
-                    $pageUrl = $url . "&page=$currentPage";
-                }
+                $pageUrl = $currentPage ? $url . "&page=$currentPage" : $url;
 
                 $response = $this->curl->setHeaders([
                     'Content-Type: application/json',
                     'Authorization: Bearer ' . $this->accessToken,
-                ])->get($pageUrl ?? $url);
+                ])->get($pageUrl);
 
-                if (!$response) {
-                    return $result;
+                if (!$response || $this->curl->code < 200 || $this->curl->code >= 300) {
+                    throw new AiraloException(
+                        'Catalog overrides fetch failed on page ' . $currentPage
+                        . ', status code: ' . $this->curl->code
+                        . ', received ' . count($result['data'])
+                        . ' of ' . ($result['meta']['total'] ?? 'unknown') . ' records'
+                        . ', response: ' . $response
+                    );
                 }
 
                 $response = json_decode($response, true);
+
+                if (!is_array($response)) {
+                    throw new AiraloException(
+                        'Catalog overrides fetch failed on page ' . $currentPage . ': invalid JSON response'
+                    );
+                }
+
+                if (isset($response['meta']['total'])) {
+                    $result['meta']['total'] = (int) $response['meta']['total'];
+                }
 
                 if (empty($response['data'])) {
                     break;
@@ -76,17 +101,19 @@ class CatalogService
                     break;
                 }
 
-                if ($response['meta']['last_page'] == $currentPage) {
+                if (($response['meta']['last_page'] ?? null) == $currentPage) {
                     break;
                 }
 
                 $currentPage++;
             }
 
-            return new EasyAccess($result);
+            $result['meta']['received'] = count($result['data']);
+
+            return count($result['data']) ? new EasyAccess($result) : null;
         }, $this->getKey($url, $params), 3600);
 
-        return count($result['data']) ? $result : null;
+        return $result instanceof EasyAccess ? $result : null;
     }
 
     private function getKey(string $url, array $params): string
